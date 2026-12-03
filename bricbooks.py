@@ -1496,11 +1496,12 @@ class SQLiteStorage:
             for split_record in split_records:
                 account_id = split_record[0]
                 account = self.get_account(account_id)
+                quantity_denominator = self._get_account_quantity_denominator(account_id)
                 type_ = split_record[1]
                 amount = Fraction(split_record[2], currency_denominator)
                 split = {'account': account, 'amount': amount, 'type': type_}
                 if split_record[3]:
-                    quantity = Fraction(split_record[3], split_record[4])
+                    quantity = Fraction(split_record[3], quantity_denominator)
                     split['quantity'] = quantity
                 if split_record[5]:
                     split['status'] = split_record[5]
@@ -1602,8 +1603,8 @@ class SQLiteStorage:
                 account = split['account']
                 quantity_denominator = self._get_account_quantity_denominator(account.id)
                 quantity_numerator, _ = fraction_to_numerator_denominator(quantity, quantity_denominator)
-                field_names = ['value_numerator', 'value_denominator', 'quantity_numerator', 'quantity_denominator', 'reconciled_state', 'reconcile_date', 'type', 'description', 'payee_id']
-                field_values = [value_numerator, value_denominator, quantity_numerator, quantity_denominator, status, reconcile_date, type_, description, payee_id]
+                field_names = ['value_numerator', 'value_denominator', 'quantity_numerator', 'reconciled_state', 'reconcile_date', 'type', 'description', 'payee_id']
+                field_values = [value_numerator, value_denominator, quantity_numerator, status, reconcile_date, type_, description, payee_id]
                 action = split.get('action')
                 if action is not None:
                     field_names.append('action')

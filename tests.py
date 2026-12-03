@@ -1342,11 +1342,11 @@ class TestSQLiteStorage(unittest.TestCase):
         utc_now = datetime.now(timezone.utc)
         created = datetime.fromisoformat(f'{db_info[-1]}+00:00')
         self.assertTrue((utc_now - created) < timedelta(seconds=20))
-        c.execute('SELECT id,transaction_id,account_id,value_numerator,quantity_numerator,quantity_denominator,reconciled_state,reconcile_date,type,description,payee_id FROM transaction_splits')
+        c.execute('SELECT id,transaction_id,account_id,value_numerator,quantity_numerator,reconciled_state,reconcile_date,type,description,payee_id FROM transaction_splits')
         txn_split_records = c.fetchall()
-        self.assertEqual(txn_split_records, [(1, 1, checking.id, -10100, -10100, 100, 'C', None, '100', '', None),
-                                             (2, 1, groceries.id, 5100, 5100, 100, 'R', today_str, '', 'flour', restaurant_a.id),
-                                             (3, 1, groceries.id, 5000, 5000, 100, 'R', today_str, '', 'rice', None)])
+        self.assertEqual(txn_split_records, [(1, 1, checking.id, -10100, -10100, 'C', None, '100', '', None),
+                                             (2, 1, groceries.id, 5100, 5100, 'R', today_str, '', 'flour', restaurant_a.id),
+                                             (3, 1, groceries.id, 5000, 5000, 'R', today_str, '', 'rice', None)])
 
     def test_save_txn_payee_string_and_none_description(self):
         checking = get_test_account()
@@ -1668,10 +1668,10 @@ class TestSQLiteStorage(unittest.TestCase):
         db_info = c.fetchone()
         self.assertEqual(db_info,
                 (1, 1, today_str, '', today_str))
-        c.execute('SELECT id,transaction_id,account_id,value_numerator,quantity_numerator,quantity_denominator,payee_id FROM transaction_splits')
+        c.execute('SELECT id,transaction_id,account_id,value_numerator,quantity_numerator,payee_id FROM transaction_splits')
         txn_split_records = c.fetchall()
-        self.assertEqual(txn_split_records, [(1, 1, 1, 10100, 10100, 100, None),
-                                             (2, 1, 2, -10100, -10100, 100, None)])
+        self.assertEqual(txn_split_records, [(1, 1, 1, 10100, 10100, None),
+                                             (2, 1, 2, -10100, -10100, None)])
 
     def test_round_trip(self):
         checking = get_test_account()
@@ -1695,11 +1695,11 @@ class TestSQLiteStorage(unittest.TestCase):
         txn_db_info = c.execute(f'SELECT {txn_fields} FROM transactions').fetchall()
         self.assertEqual(txn_db_info,
                 [(txn_id, 1, date.today().strftime('%Y-%m-%d'), '')])
-        txn_split_fields = 'id,transaction_id,account_id,value_numerator,quantity_numerator,quantity_denominator,reconciled_state,description,action,payee_id'
+        txn_split_fields = 'id,transaction_id,account_id,value_numerator,quantity_numerator,reconciled_state,description,action,payee_id'
         splits_db_info = c.execute(f'SELECT {txn_split_fields} FROM transaction_splits').fetchall()
         self.assertEqual(splits_db_info,
-                [(1, txn_id, checking.id, -10100,  -10100, 100, 'C', '', '', None),
-                 (2, txn_id, savings.id, 10100,  10100, 100, '', '', '', payee.id)])
+                [(1, txn_id, checking.id, -10100,  -10100, 'C', '', '', None),
+                 (2, txn_id, savings.id, 10100,  10100, '', '', '', payee.id)])
         #update it & save again
         splits = [
                 {'account': checking, 'amount': '-101'},
@@ -1722,26 +1722,35 @@ class TestSQLiteStorage(unittest.TestCase):
         self.assertTrue(updated > created)
         splits_db_info = c.execute(f'SELECT {txn_split_fields} FROM transaction_splits').fetchall()
         self.assertEqual(splits_db_info,
-                [(1, txn_id, checking.id, -10100, -10100, 100, '', '', '', None),
-                 (2, txn_id, another_acct.id, 10100, 10100, 100, '', '', '', None)])
+                [(1, txn_id, checking.id, -10100, -10100, '', '', '', None),
+                 (2, txn_id, another_acct.id, 10100, 10100, '', '', '', None)])
 
     def test_get_txn(self):
+        c = self.storage._db_connection.cursor()
+        c.execute('INSERT INTO commodities(type, code, name, denominator) VALUES(?, ?, ?, ?)',
+                    (bb.CommodityType.SECURITY.value, 'ABC', 'stock a', 10_000))
+        stock_commodity_id = c.lastrowid
+        stock_commodity = self.storage.get_commodity(id_=stock_commodity_id)
         checking = get_test_account()
         self.storage.save_account(checking)
-        fund = get_test_account(type_=bb.AccountType.SECURITY, name='Fund')
+        fund = get_test_account(type_=bb.AccountType.SECURITY, commodity=stock_commodity, name='Fund')
         self.storage.save_account(fund)
-        c = self.storage._db_connection.cursor()
+
         txn_fields = 'id,commodity_id,date,payee_id,description'
         c.execute(f'INSERT INTO transactions(commodity_id,date,alternate_id) VALUES(?,?,?)', (1, '2019-05-10', 'ID001'))
         txn_id = c.lastrowid
-        sql = f'INSERT INTO transaction_splits(transaction_id,account_id,type,action,value_numerator,value_denominator,description) VALUES(?,?,?,?,?,?,?)'
-        c.execute(sql, (txn_id,checking.id, '1a', '', -10000, -1, 'description'))  # incorrect denom - make sure it's using commodity denom
-        c.execute(sql, (txn_id,fund.id, '', 'share-buy', 10000, -1, 'description 2'))
+        sql = '''
+            INSERT INTO transaction_splits(transaction_id,account_id,type,action,value_numerator,value_denominator,quantity_numerator,quantity_denominator,description)
+            VALUES(?,?,?,?,?,?,?,?,?)'''
+        c.execute(sql, (txn_id,checking.id, '1a', '', -10_000, -1, -10000, None, 'description'))  # incorrect value_denominator & quantity_denominator - make sure it's using the commodity denominators
+        c.execute(sql, (txn_id,fund.id, '', 'share-buy', 10_000, -1, 42_500, None, 'description 2'))
+
         txn = self.storage.get_txn(txn_id)
+
         self.assertEqual(txn.txn_date, date(2019, 5, 10))
         self.assertEqual(txn.alternate_id, 'ID001')
         self.assertEqual(txn.splits[0], {'account': checking, 'amount': -100, 'quantity': -100, 'type': '1a', 'action': '', 'description': 'description'})
-        self.assertEqual(txn.splits[1], {'account': fund, 'amount': 100, 'quantity': 100, 'type': '', 'action': 'share-buy', 'description': 'description 2'})
+        self.assertEqual(txn.splits[1], {'account': fund, 'amount': 100, 'quantity': 4.25, 'type': '', 'action': 'share-buy', 'description': 'description 2'})
 
     def test_delete_txn_from_db(self):
         checking = get_test_account()
