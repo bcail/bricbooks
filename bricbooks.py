@@ -444,7 +444,50 @@ def check_txn_splits(splits):
         raise InvalidTransactionError("splits don't balance: %s" % ', '.join(amounts))
 
 
+def check_scheduled_txn_splits(splits):
+    total = Fraction(0)
+    for split in splits:
+        total += split['amount']
+        if split.get('action'):
+            if split['account'].type != AccountType.SECURITY:
+                raise InvalidTransactionError('actions can only be used with SECURITY accounts')
+    if total != Fraction(0):
+        amounts = []
+        for split in splits:
+            amounts.append(amount_display(split['amount']))
+        raise InvalidTransactionError("splits don't balance: %s" % ', '.join(amounts))
+
+
 def handle_txn_splits(splits):
+    for split in splits:
+        account = split['account']
+        if not account:
+            raise InvalidTransactionError('must have a valid account in splits')
+        try:
+            amount = get_validated_amount(split['amount'])
+        except InvalidAmount as e:
+            raise InvalidTransactionError('invalid split: %s' % e)
+        if 'quantity' not in split or split['quantity'] == '':
+            split['quantity'] = amount
+        split['quantity'] = get_validated_quantity(split['quantity'])
+        split['amount'] = amount
+        if 'status' in split:
+            split['status'] = split['status'].upper()
+        if 'payee' in split:
+            if split['payee']:
+                payee = split['payee']
+                if isinstance(payee, str):
+                    split['payee'] = Payee(name=payee)
+                elif isinstance(payee, Payee):
+                    split['payee'] = payee
+                else:
+                    raise InvalidTransactionError(f'invalid payee: {payee}')
+            else:
+                split.pop('payee')
+    return splits
+
+
+def handle_scheduled_txn_splits(splits):
     for split in splits:
         account = split['account']
         if not account:
@@ -619,7 +662,7 @@ class ScheduledTransaction:
             except ValueError:
                 raise InvalidScheduledTransactionError('invalid frequency "%s"' % frequency)
         self.next_due_date = self._check_date(next_due_date)
-        self.splits = handle_txn_splits(splits or {})
+        self.splits = handle_scheduled_txn_splits(splits or {})
         self.description = description
         self.status = status.upper()
         self.id = id_
@@ -1728,7 +1771,7 @@ class SQLiteStorage:
         return budgets
 
     def save_scheduled_transaction(self, scheduled_txn):
-        check_txn_splits(scheduled_txn.splits)
+        check_scheduled_txn_splits(scheduled_txn.splits)
         if scheduled_txn.next_due_date:
             next_due_date = scheduled_txn.next_due_date.strftime('%Y-%m-%d')
         else:
