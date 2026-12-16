@@ -23,6 +23,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+import traceback
 import unicodedata
 try:
     import readline
@@ -1248,7 +1249,6 @@ class SQLiteStorage:
                 cur.execute("UPDATE misc SET value = ? WHERE key = 'schema_version'", (to_version,))
         except Exception as e:
             log(f'Error migrating to version {to_version} {e}')
-            import traceback
             log(traceback.format_exc())
             raise SQLiteStorageError(f'Error migrating DB to version {to_version}') from e
         log(f'Migrated to version {to_version}')
@@ -2886,7 +2886,6 @@ class CLI:
         except (EOFError, KeyboardInterrupt):
             self.print('\n')
         except:
-            import traceback
             self.print(traceback.format_exc())
             sys.exit(1)
 
@@ -3020,7 +3019,6 @@ def show_error(msg):
 
 
 def handle_error(exc):
-    import traceback
     log(traceback.format_exc())
     show_error(msg=str(exc))
 
@@ -4417,7 +4415,6 @@ if __name__ == '__main__':
             CLI(args.file_name).run()
             sys.exit(0)
         except Exception:
-            import traceback
             log(traceback.format_exc())
             raise
 
