@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        python-version: ['3.11', '3.14', '3.15', '3.16.0-alpha.2']
+        python-version: ['3.11', '3.15', '3.16.0-alpha.2']
     name: Python ${{ matrix.python-version }} Linux tests
     steps:
       - uses: actions/checkout@v7
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-22.04
     strategy:
       matrix:
-        python-version: ['3.7', '3.13']
+        python-version: ['3.7']
     name: Python ${{ matrix.python-version }} Linux tests
     steps:
       - uses: actions/checkout@v7
@@ -45,7 +45,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       matrix:
-        python-version: ['3.12', '3.15']
+        python-version: ['3.14', '3.15']
     name: Python ${{ matrix.python-version }} Windows tests
     steps:
       - uses: actions/checkout@v7
