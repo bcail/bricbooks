@@ -5,11 +5,29 @@ on:
     branches: [ '**' ]
 
 jobs:
-  ubuntu-2404:
+  ubuntu-2604:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ['3.11', '3.15', '3.16.0-alpha.2']
+    name: Python ${{ matrix.python-version }} Linux tests
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          architecture: x64
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y xvfb
+      - run: python -Werr tests.py
+      - run: xvfb-run python -Werr tests_tk.py
+
+  ubuntu-2404:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python-version: ['3.15']
     name: Python ${{ matrix.python-version }} Linux tests
     steps:
       - uses: actions/checkout@v7
