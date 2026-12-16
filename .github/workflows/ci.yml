@@ -10,7 +10,7 @@ jobs:
     strategy:
       matrix:
         python-version: ['3.11', '3.15', '3.16.0-alpha.2']
-    name: Python ${{ matrix.python-version }} Linux tests
+    name: Python ${{ matrix.python-version }} Ubuntu 26.04 tests
     steps:
       - uses: actions/checkout@v7
       - name: Setup python
@@ -28,7 +28,7 @@ jobs:
     strategy:
       matrix:
         python-version: ['3.15']
-    name: Python ${{ matrix.python-version }} Linux tests
+    name: Python ${{ matrix.python-version }} Ubuntu 24.04 tests
     steps:
       - uses: actions/checkout@v7
       - name: Setup python
@@ -46,7 +46,7 @@ jobs:
     strategy:
       matrix:
         python-version: ['3.7']
-    name: Python ${{ matrix.python-version }} Linux tests
+    name: Python ${{ matrix.python-version }} Ubuntu 22.04 tests
     steps:
       - uses: actions/checkout@v7
       - name: Setup python
