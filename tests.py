@@ -2557,6 +2557,43 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(date_format, '%Y-%m-%d')
 
 
+class TestEndToEndAmounts(unittest.TestCase):
+    # test amounts from user input (as a string like "125.78"),
+    #   to integers and saving in DB, to displaying to user again (as a string again like "125.78")
+
+    def setUp(self):
+        self.engine = bb.Engine(':memory:')
+        create_test_accounts(self.engine)
+        self.checking = self.engine.get_account(name='Checking')
+        self.housing = self.engine.get_account(name='Housing')
+
+    def tearDown(self):
+        self.engine._storage._db_connection.close()
+
+    def test(self):
+        amount = '125.78'
+        txn_args = {
+            'splits': [
+                {'account': self.checking, 'amount': f'-{amount}'},
+                {'account': self.housing, 'amount': amount},
+            ],
+            'txn_date': date(2018, 1, 15),
+        }
+
+        # User data comes in through `Engine.transaction()`
+        txn = self.engine.transaction(**txn_args)
+        self.engine.save_transaction(txn)
+
+        txns = self.engine.get_transactions(account=self.checking)
+        self.assertEqual(len(txns), 1)
+
+        ledger_balances = self.engine.get_current_balances_for_display(account=self.checking, sorted_txns=txns)
+
+        self.assertEqual(ledger_balances.current, f'-{amount}')
+        tds = bb.get_display_strings_for_ledger(self.checking, txns[0], self.engine.get_date_display_format())
+        self.assertEqual(tds['withdrawal'], amount)
+
+
 class TestCLI(unittest.TestCase):
 
     ACCOUNT_FORM_OUTPUT = '  name:   type (asset,security,liability,equity,income,expense):   number:   parent account id: '
