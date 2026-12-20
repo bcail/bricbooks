@@ -581,10 +581,7 @@ def _transfer_account_display(splits, main_account):
     return 'multiple'
 
 
-def get_display_strings_for_ledger(account, txn, date_format):
-    '''txn can be either Transaction or ScheduledTransaction'''
-    split = [s for s in txn.splits if s['account'] == account][0]
-    amount = split['amount']
+def get_split_amount_display_strings(amount):
     if amount < Fraction(0):
         #make negative amount display as positive
         withdrawal = amount_display(amount * Fraction('-1'))
@@ -592,7 +589,18 @@ def get_display_strings_for_ledger(account, txn, date_format):
     else:
         withdrawal = ''
         deposit = amount_display(amount)
+
+    return withdrawal, deposit
+
+
+def get_display_strings_for_ledger(account, txn, date_format):
+    '''txn can be either Transaction or ScheduledTransaction'''
+    split = [s for s in txn.splits if s['account'] == account][0]
+
+    withdrawal, deposit = get_split_amount_display_strings(split['amount'])
+
     quantity = quantity_display(split['quantity'])
+
     if 'payee' in split:
         payee = split['payee'].name
     else:
@@ -601,12 +609,14 @@ def get_display_strings_for_ledger(account, txn, date_format):
             payee = payees[0].name
         else:
             payee = ''
+
     if split.get('description'):
         description = split['description']
     elif txn.description:
         description = txn.description
     else:
         description = ''
+
     display_strings = {
             'withdrawal': withdrawal,
             'deposit': deposit,
@@ -3270,10 +3280,10 @@ class SplitsForm:
         split['deposit_entry'] = ttk.Entry(master=self.frame, textvariable=deposit_amount)
         split['withdrawal_entry'] = ttk.Entry(master=self.frame, textvariable=withdrawal_amount)
         if 'amount' in split:
-            if split['amount'] >= 0:
-                deposit_amount.set(amount_display(split['amount']))
-            else:
-                withdrawal_amount.set(amount_display(abs(split['amount'])))
+            withdrawal, deposit = get_split_amount_display_strings(split['amount'])
+
+            withdrawal_amount.set(withdrawal)
+            deposit_amount.set(deposit)
         else:
             if split_index == 0 and len(self._splits) == 2:
                 split['deposit_entry'].bind('<FocusOut>', partial(self.deposit_entered, split_index=split_index))

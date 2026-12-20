@@ -275,7 +275,7 @@ class TestTkGUILedger(AbstractTkTest, unittest.TestCase):
         payee = bb.Payee('some payee')
         gui._engine.save_payee(payee)
         txn = get_test_txn(splits=[{'account': checking, 'amount': -5}, {'account': food, 'amount': 5}], txn_date=date(2017, 1, 3))
-        txn2 = get_test_txn(splits=[{'account': checking, 'amount': -17, 'type': 'ACH', 'status': bb.Transaction.CLEARED}, {'account': restaurants, 'amount': 17, 'payee': payee}], txn_date=date(2017, 5, 2), description='description')
+        txn2 = get_test_txn(splits=[{'account': checking, 'amount': '-17', 'type': 'ACH', 'status': bb.Transaction.CLEARED}, {'account': restaurants, 'amount': 17, 'payee': payee}], txn_date=date(2017, 5, 2), description='description')
         gui._engine.save_transaction(txn)
         gui._engine.save_transaction(txn2)
         gui.ledger_button.invoke()
