@@ -1603,6 +1603,7 @@ class SQLiteStorage:
                         split['payee'].id = db_payee.id
                     else:
                         self.save_payee(split['payee'])
+
         field_names = ['date', 'description']
         field_values = [txn.txn_date.strftime('%Y-%m-%d'), normalize(txn.description or '')]
         if txn.alternate_id is not None:
@@ -1808,41 +1809,32 @@ class SQLiteStorage:
                 cur.execute(f'UPDATE scheduled_transactions SET {field_names_s} WHERE id = ?', field_values)
                 if cur.rowcount < 1:
                     raise Exception('no scheduled transaction with id %s to update' % scheduled_txn.id)
-                #handle splits
-                splits_db_info = cur.execute('SELECT account_id FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ?', (scheduled_txn.id,)).fetchall()
-                old_split_account_ids = [r[0] for r in splits_db_info]
-                new_split_account_ids = [split['account'].id for split in scheduled_txn.splits]
-                split_account_ids_to_delete = set(old_split_account_ids) - set(new_split_account_ids)
-                for account_id in split_account_ids_to_delete:
-                    cur.execute('DELETE FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ? AND account_id = ?', (scheduled_txn.id, account_id))
-                for split in scheduled_txn.splits:
-                    if 'payee' in split:
-                        payee = split['payee'].id
-                    else:
-                        payee = None
-                    account = split['account']
-                    amount = split['amount']
-                    quantity = amount
-                    status = split.get('status', '')
-                    if account.id in old_split_account_ids:
-                        cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (amount.numerator, amount.denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
-                    else:
-                        cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, amount.numerator, amount.denominator, quantity.numerator, quantity.denominator, status, payee))
             #add new scheduled transaction
             else:
                 field_names_s = ', '.join(field_names)
                 field_names_q = ', '.join(['?' for _ in field_names])
                 cur.execute(f'INSERT INTO scheduled_transactions({field_names_s}) VALUES ({field_names_q})', field_values)
                 scheduled_txn.id = cur.lastrowid
-                for split in scheduled_txn.splits:
-                    if 'payee' in split:
-                        payee = split['payee'].id
-                    else:
-                        payee = None
-                    account = split['account']
-                    amount = split['amount']
-                    quantity = amount
-                    status = split.get('status', '')
+
+            #handle splits
+            splits_db_info = cur.execute('SELECT account_id FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ?', (scheduled_txn.id,)).fetchall()
+            old_split_account_ids = [r[0] for r in splits_db_info]
+            new_split_account_ids = [split['account'].id for split in scheduled_txn.splits]
+            split_account_ids_to_delete = set(old_split_account_ids) - set(new_split_account_ids)
+            for account_id in split_account_ids_to_delete:
+                cur.execute('DELETE FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ? AND account_id = ?', (scheduled_txn.id, account_id))
+            for split in scheduled_txn.splits:
+                if 'payee' in split:
+                    payee = split['payee'].id
+                else:
+                    payee = None
+                account = split['account']
+                amount = split['amount']
+                quantity = amount
+                status = split.get('status', '')
+                if account.id in old_split_account_ids:
+                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (amount.numerator, amount.denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
+                else:
                     cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, amount.numerator, amount.denominator, quantity.numerator, quantity.denominator, status, payee))
 
     def get_scheduled_transaction(self, id_):
