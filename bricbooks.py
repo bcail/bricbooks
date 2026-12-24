@@ -1587,8 +1587,13 @@ class SQLiteStorage:
             txns.append(txn)
         return txns
 
+    def _get_currency_denominator(self, currency_id):
+        cur = self._db_connection.cursor()
+        return cur.execute('SELECT denominator FROM commodities WHERE id = ?', (currency_id,)).fetchone()[0]
+
     def save_txn(self, txn):
         # Only one currency supported for now - this will need to be dynamic if I support multiple currencies
+        #   (see save_scheduled_transaction() as well)
         currency_id = 1
 
         check_txn_splits(txn.splits)
@@ -1612,8 +1617,10 @@ class SQLiteStorage:
         if txn.entry_date:
             field_names.append('entry_date')
             field_values.append(txn.entry_date.strftime('%Y-%m-%d'))
+
+        currency_denominator = self._get_currency_denominator(currency_id)
+
         cur = self._db_connection.cursor()
-        currency_denominator = cur.execute('SELECT denominator FROM commodities WHERE id = ?', (currency_id,)).fetchone()[0]
         with sqlite_txn(cur):
             if txn.id:
                 field_names_s = ', '.join([f'{name} = ?' for name in field_names])
@@ -1782,6 +1789,10 @@ class SQLiteStorage:
         return budgets
 
     def save_scheduled_transaction(self, scheduled_txn):
+        # Only one currency supported for now - this will need to be dynamic if I support multiple currencies
+        #   (see save_txn() as well)
+        currency_id = 1
+
         check_scheduled_txn_splits(scheduled_txn.splits)
         if scheduled_txn.next_due_date:
             next_due_date = scheduled_txn.next_due_date.strftime('%Y-%m-%d')
@@ -1799,6 +1810,8 @@ class SQLiteStorage:
 
         field_names = ['name', 'frequency', 'next_due_date', 'description']
         field_values = [normalize(scheduled_txn.name), scheduled_txn.frequency.value, next_due_date, normalize(scheduled_txn.description)]
+
+        currency_denominator = self._get_currency_denominator(currency_id)
 
         cur = self._db_connection.cursor()
         with sqlite_txn(cur):
@@ -1830,12 +1843,13 @@ class SQLiteStorage:
                     payee = None
                 account = split['account']
                 amount = split['amount']
+                value_numerator, _ = fraction_to_numerator_denominator(amount, currency_denominator)
                 quantity = amount
                 status = split.get('status', '')
                 if account.id in old_split_account_ids:
-                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (amount.numerator, amount.denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
+                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (value_numerator, currency_denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
                 else:
-                    cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, amount.numerator, amount.denominator, quantity.numerator, quantity.denominator, status, payee))
+                    cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, value_numerator, currency_denominator, quantity.numerator, quantity.denominator, status, payee))
 
     def get_scheduled_transaction(self, id_):
         cur = self._db_connection.cursor()

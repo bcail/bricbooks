@@ -2016,8 +2016,8 @@ class TestSQLiteStorage(unittest.TestCase):
                 (1, 'weekly 1', bb.ScheduledTransactionFrequency.WEEKLY.value, '2019-01-02', 'something'))
         st_split_records = self.storage._db_connection.execute('SELECT scheduled_transaction_id,account_id,value_numerator,value_denominator,quantity_numerator,quantity_denominator,reconciled_state,payee_id FROM scheduled_transaction_splits').fetchall()
         self.assertEqual(len(st_split_records), 2)
-        self.assertEqual(st_split_records[0], (st.id, checking.id, -101, 1, -101, 1, 'R', None))
-        self.assertEqual(st_split_records[1], (st.id, savings.id, 101, 1, 101, 1, '', restaurant.id))
+        self.assertEqual(st_split_records[0], (st.id, checking.id, -10100, 100, -101, 1, 'R', None))
+        self.assertEqual(st_split_records[1], (st.id, savings.id, 10100, 100, 101, 1, '', restaurant.id))
 
         # make sure next_due_date has to be valid date
         c = self.storage._db_connection.cursor()
@@ -2139,8 +2139,8 @@ class TestSQLiteStorage(unittest.TestCase):
         self.assertEqual(retrieved_scheduled_txn.next_due_date, date(2019, 1, 16))
         split_records = self.storage._db_connection.execute('SELECT id,scheduled_transaction_id,account_id,value_numerator,value_denominator,quantity_numerator,quantity_denominator,reconciled_state,description FROM scheduled_transaction_splits').fetchall()
         self.assertEqual(split_records,
-                [(1, st_id, checking.id, -101, 1, -101, 1, '', ''),
-                 (2, st_id, another_acct.id, 101, 1, 101, 1, '', '')])
+                [(1, st_id, checking.id, -10100, 100, -101, 1, '', ''),
+                 (2, st_id, another_acct.id, 10100, 100, 101, 1, '', '')])
 
     def test_get_scheduled_transaction(self):
         checking = get_test_account()
