@@ -956,7 +956,7 @@ def sqlite_txn(cursor):
 
 class SQLiteStorage:
 
-    SCHEMA_VERSION = 5
+    SCHEMA_VERSION = 6
 
     DB_INIT_STATEMENTS = [
         'CREATE TABLE commodity_types ('
@@ -1065,6 +1065,7 @@ class SQLiteStorage:
             'name TEXT UNIQUE NOT NULL,'
             'frequency TEXT NOT NULL,'
             'next_due_date TEXT,'
+            # commodity_id INTEGER NOT NULL DEFAULT 1  # added in schema v6
             'type TEXT,'
             'description TEXT NOT NULL DEFAULT "",'
             'created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,'
@@ -1240,6 +1241,23 @@ class SQLiteStorage:
                 quantity = Fraction(split_qty_num, split_qty_denom)
                 numer, denom = fraction_to_numerator_denominator(quantity, denom_to_use)
                 cur.execute('UPDATE transaction_splits SET quantity_numerator = ?, quantity_denominator = ? WHERE id = ?', (numer, denom, split_id))
+        elif from_version == 5:
+            # first need to add commodity_id (like transactions table has)
+            # make this one default to `1`, because there are existing rows and I want NOT NULL
+            sql = 'ALTER TABLE scheduled_transactions ADD COLUMN commodity_id INTEGER NOT NULL DEFAULT 1'
+            cur.execute(sql)
+            # now make sure all the value denominators match the currency denominator
+            sql = '''
+                SELECT c.denominator, s.id, s.value_numerator, s.value_denominator FROM scheduled_transaction_splits s
+                  JOIN scheduled_transactions t ON t.id = s.scheduled_transaction_id
+                  JOIN commodities c ON c.id = t.commodity_id
+                  WHERE c.denominator != s.value_denominator
+                  ORDER BY t.id, s.id'''
+            results = cur.execute(sql).fetchall()
+            for commodity_denom, split_id, split_num, split_denom in results:
+                amount = Fraction(split_num, split_denom)
+                numer, denom = fraction_to_numerator_denominator(amount, commodity_denom)
+                cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ? WHERE id = ?', (numer, denom, split_id))
         else:
             raise SQLiteStorageError(f'Invalid migration number: {from_version}')
 
@@ -1284,15 +1302,21 @@ class SQLiteStorage:
                 SQLiteStorage.migrate(self._db_connection, from_version=2, to_version=3)
                 SQLiteStorage.migrate(self._db_connection, from_version=3, to_version=4)
                 SQLiteStorage.migrate(self._db_connection, from_version=4, to_version=5)
+                SQLiteStorage.migrate(self._db_connection, from_version=5, to_version=6)
             elif schema_version == 2:
                 SQLiteStorage.migrate(self._db_connection, from_version=2, to_version=3)
                 SQLiteStorage.migrate(self._db_connection, from_version=3, to_version=4)
                 SQLiteStorage.migrate(self._db_connection, from_version=4, to_version=5)
+                SQLiteStorage.migrate(self._db_connection, from_version=5, to_version=6)
             elif schema_version == 3:
                 SQLiteStorage.migrate(self._db_connection, from_version=3, to_version=4)
                 SQLiteStorage.migrate(self._db_connection, from_version=4, to_version=5)
+                SQLiteStorage.migrate(self._db_connection, from_version=5, to_version=6)
             elif schema_version == 4:
                 SQLiteStorage.migrate(self._db_connection, from_version=4, to_version=5)
+                SQLiteStorage.migrate(self._db_connection, from_version=5, to_version=6)
+            elif schema_version == 5:
+                SQLiteStorage.migrate(self._db_connection, from_version=5, to_version=6)
             else:
                 msg = f'ERROR: wrong schema version: {schema_version}'
                 log(msg)

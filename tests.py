@@ -674,7 +674,7 @@ class TestSQLiteDB(unittest.TestCase):
             storage._db_connection.close()
             self.assertEqual(tables, TABLES)
 
-    def test_migrate_v1_to_v5(self):
+    def test_migrate_v1_to_v6(self):
         with tempfile.TemporaryDirectory() as tmp:
             file_name = os.path.join(tmp, 'test.sqlite3')
 
@@ -691,16 +691,16 @@ class TestSQLiteDB(unittest.TestCase):
             # Initialize SQLiteStorage
             storage = bb.SQLiteStorage(file_name)
 
-            # Verify that it migrated to v5
+            # Verify that it migrated to latest
             result = storage._db_connection.execute('SELECT value FROM misc WHERE key = ?', ('schema_version',)).fetchone()
-            self.assertEqual(result[0], 5)
+            self.assertEqual(result[0], 6)
 
             tables = storage._tables()
             self.assertEqual(tables, TABLES)
 
             storage._db_connection.close()
 
-    def test_migrate_v2_to_v5(self):
+    def test_migrate_v2_to_v6(self):
         with tempfile.TemporaryDirectory() as tmp:
             file_name = os.path.join(tmp, 'test.sqlite3')
 
@@ -719,16 +719,16 @@ class TestSQLiteDB(unittest.TestCase):
             # Initialize SQLiteStorage
             storage = bb.SQLiteStorage(file_name)
 
-            # Verify that it migrated to v5
+            # Verify that it migrated to latest
             result = storage._db_connection.execute('SELECT value FROM misc WHERE key = ?', ('schema_version',)).fetchone()
-            self.assertEqual(result[0], 5)
+            self.assertEqual(result[0], 6)
 
             tables = storage._tables()
             self.assertEqual(tables, TABLES)
 
             storage._db_connection.close()
 
-    def test_migrate_v3_to_v5(self):
+    def test_migrate_v3_to_v6(self):
         with tempfile.TemporaryDirectory() as tmp:
             file_name = os.path.join(tmp, 'test.sqlite3')
 
@@ -762,9 +762,9 @@ class TestSQLiteDB(unittest.TestCase):
             # Initialize SQLiteStorage
             storage = bb.SQLiteStorage(file_name)
 
-            # Verify that it migrated to v5
+            # Verify that it migrated to latest
             result = storage._db_connection.execute('SELECT value FROM misc WHERE key = ?', ('schema_version',)).fetchone()
-            self.assertEqual(result[0], 5)
+            self.assertEqual(result[0], 6)
 
             tables = storage._tables()
             self.assertEqual(tables, TABLES)
@@ -823,9 +823,9 @@ class TestSQLiteDB(unittest.TestCase):
             # Initialize SQLiteStorage
             storage = bb.SQLiteStorage(file_name)
 
-            # Verify that it migrated to v5
+            # Verify that it migrated to latest
             result = storage._db_connection.execute('SELECT value FROM misc WHERE key = ?', ('schema_version',)).fetchone()
-            self.assertEqual(result[0], 5)
+            self.assertEqual(result[0], 6)
 
             tables = storage._tables()
             self.assertEqual(tables, TABLES)
@@ -837,6 +837,58 @@ class TestSQLiteDB(unittest.TestCase):
             self.assertIn( (txn_id, checking_id, 100), results)
             self.assertIn( (txn2_id, denom_stock_acct_id, 10), results)
             self.assertIn( (txn2_id, checking_id, 100), results)
+
+            storage._db_connection.close()
+
+    def test_migrate_v5_to_v6(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file_name = os.path.join(tmp, 'test.sqlite3')
+
+            conn = bb.SQLiteStorage.get_db_connection(file_name)
+
+            bb.SQLiteStorage.setup_db(conn)
+
+            bb.SQLiteStorage.migrate(conn, from_version=1, to_version=2)
+            bb.SQLiteStorage.migrate(conn, from_version=2, to_version=3)
+            bb.SQLiteStorage.migrate(conn, from_version=3, to_version=4)
+            bb.SQLiteStorage.migrate(conn, from_version=4, to_version=5)
+
+            # Verify initial schema version
+            result = conn.execute('SELECT value FROM misc WHERE key = ?', ('schema_version',)).fetchone()
+            self.assertEqual(result[0], 5)
+
+            # add a scheduled txn
+            cur = conn.cursor()
+            cur.execute('INSERT INTO accounts (name, type, commodity_id) VALUES (?, ?, ?)', ('Checking', bb.AccountType.ASSET.value, 1))
+            checking_id = cur.lastrowid
+            cur.execute('INSERT INTO accounts (name, type, commodity_id) VALUES (?, ?, ?)', ('Food', bb.AccountType.EXPENSE.value, 1))
+            food_id = cur.lastrowid
+
+            cur.execute('INSERT INTO scheduled_transactions (name, frequency) VALUES (?,?)', ('Test Weekly',bb.ScheduledTransactionFrequency.WEEKLY.value))
+            scheduled_txn_id = cur.lastrowid
+
+            sql = '''
+                INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator)
+                VALUES (?, ?, ?, ?, ?, ?)'''
+            cur.execute(sql, (scheduled_txn_id, food_id, 13, 1, 13, 1))
+            cur.execute(sql, (scheduled_txn_id, checking_id, -13, 1, 13, 1))
+
+            conn.close()
+
+            # Initialize SQLiteStorage
+            storage = bb.SQLiteStorage(file_name)
+
+            # Verify that it migrated to latest
+            result = storage._db_connection.execute('SELECT value FROM misc WHERE key = ?', ('schema_version',)).fetchone()
+            self.assertEqual(result[0], 6)
+
+            tables = storage._tables()
+            self.assertEqual(tables, TABLES)
+
+            results = storage._db_connection.execute('SELECT value_denominator FROM scheduled_transaction_splits ORDER BY id').fetchall()
+
+            self.assertEqual(results[0], (100,))
+            self.assertEqual(results[1], (100,))
 
             storage._db_connection.close()
 
