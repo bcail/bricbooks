@@ -1788,7 +1788,6 @@ class TestSQLiteStorage(unittest.TestCase):
         fund = get_test_account(type_=bb.AccountType.SECURITY, commodity=stock_commodity, name='Fund')
         self.storage.save_account(fund)
 
-        txn_fields = 'id,commodity_id,date,payee_id,description'
         c.execute(f'INSERT INTO transactions(commodity_id,date,alternate_id) VALUES(?,?,?)', (1, '2019-05-10', 'ID001'))
         txn_id = c.lastrowid
         sql = '''
@@ -2201,20 +2200,27 @@ class TestSQLiteStorage(unittest.TestCase):
         self.storage.save_account(savings)
         restaurant = bb.Payee('Restaurant')
         self.storage.save_payee(restaurant)
+
+        c = self.storage._db_connection.cursor()
+
+        fields = 'commodity_id,name,frequency,next_due_date,description'
+        sql = f'INSERT INTO scheduled_transactions({fields}) VALUES(?,?,?,?,?)'
+        values = (1, 'weekly 1', bb.ScheduledTransactionFrequency.WEEKLY.value, '2019-01-02', 'something')
+        c.execute(sql, values)
+        scheduled_txn_id = c.lastrowid
+
         valid_splits = [
-                {'account': checking, 'amount': -101, 'status': bb.Transaction.CLEARED},
-                {'account': savings, 'amount': 101, 'payee': restaurant},
+                {'account': checking, 'amount': -101, 'quantity': -101},
+                {'account': savings, 'amount': 101, 'quantity': 101, 'payee': restaurant},
             ]
-        st = bb.ScheduledTransaction(
-                name='weekly 1',
-                frequency=bb.ScheduledTransactionFrequency.WEEKLY,
-                next_due_date='2019-01-02',
-                splits=valid_splits,
-                description='something',
-                status='C',
-            )
-        self.storage.save_scheduled_transaction(st)
-        scheduled_txn = self.storage.get_scheduled_transaction(st.id)
+
+        sql = '''
+            INSERT INTO scheduled_transaction_splits(scheduled_transaction_id,account_id,value_numerator,value_denominator,quantity_numerator,quantity_denominator,payee_id)
+            VALUES(?,?,?,?,?,?,?)'''
+        c.execute(sql, (scheduled_txn_id,checking.id, -10100, -1, -101, 1, None))  # incorrect value_denominator - make sure it's using the commodity denominators
+        c.execute(sql, (scheduled_txn_id,savings.id, 10100, -1, 101, 1, restaurant.id))
+
+        scheduled_txn = self.storage.get_scheduled_transaction(scheduled_txn_id)
         self.assertEqual(scheduled_txn.name, 'weekly 1')
         self.assertEqual(scheduled_txn.frequency, bb.ScheduledTransactionFrequency.WEEKLY)
         self.assertEqual(scheduled_txn.next_due_date, date(2019, 1, 2))

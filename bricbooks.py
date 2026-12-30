@@ -1876,18 +1876,24 @@ class SQLiteStorage:
                     cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, value_numerator, currency_denominator, quantity.numerator, quantity.denominator, status, payee))
 
     def get_scheduled_transaction(self, id_):
+        # Only one currency supported for now - this will need to be dynamic if I support multiple currencies
+        #   (see save_txn() as well)
+        currency_id = 1
+
+        currency_denominator = self._get_currency_denominator(currency_id)
+
         cur = self._db_connection.cursor()
         splits = []
-        split_records = cur.execute('SELECT account_id, value_numerator, value_denominator, reconciled_state, payee_id FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ?', (id_,))
+        split_records = cur.execute('SELECT account_id, value_numerator, reconciled_state, payee_id FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ?', (id_,))
         if split_records:
             for split_record in split_records:
                 account_id = split_record[0]
                 account = self.get_account(account_id)
-                split = {'account': account, 'amount': Fraction(split_record[1], split_record[2])}
+                split = {'account': account, 'amount': Fraction(split_record[1], currency_denominator)}
+                if split_record[2]:
+                    split['status'] = split_record[2]
                 if split_record[3]:
-                    split['status'] = split_record[3]
-                if split_record[4]:
-                    split['payee'] = self.get_payee(id_=split_record[4])
+                    split['payee'] = self.get_payee(id_=split_record[3])
                 splits.append(split)
         rows = cur.execute('SELECT name,frequency,next_due_date,description FROM scheduled_transactions WHERE id = ?', (id_,)).fetchall()
         st = ScheduledTransaction(
