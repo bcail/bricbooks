@@ -9,6 +9,7 @@ Architecture:
     Outer Layer - UI (GUI, console). Has an engine object, and handles displaying data to the user and sending user actions to the engine.
     No objects should use private/hidden members of other objects.
 '''
+from calendar import monthrange
 from collections import namedtuple
 from contextlib import contextmanager
 import copy
@@ -195,14 +196,16 @@ def get_date(val):
     raise RuntimeError('invalid date %s' % val)
 
 
+def _add_months(date_obj, months):
+    years, month_index = divmod(date_obj.month - 1 + months, 12)
+    year = date_obj.year + years
+    month = month_index + 1
+    last_day = monthrange(year, month)[1]
+    return date(year, month, min(date_obj.day, last_day))
+
+
 def increment_month(date_obj):
-    if date_obj.month == 12:
-        return date(date_obj.year + 1, 1, date_obj.day)
-    if date_obj.month == 1 and date_obj.day > 28:
-        return date(date_obj.year, 2, 28)
-    if date_obj.day == 31 and date_obj.month in [3, 5, 8, 10]:
-        return date(date_obj.year, date_obj.month+1, 30)
-    return date(date_obj.year, date_obj.month+1, date_obj.day)
+    return _add_months(date_obj, 1)
 
 
 def increment_half_month(date_obj):
@@ -233,29 +236,11 @@ def increment_half_month(date_obj):
 
 
 def increment_quarter(date_obj):
-    if date_obj.day == 31 and date_obj.month in [1, 3, 8]:
-        day = 30
-    elif date_obj.day > 28 and date_obj.month == 11:
-        day = 28
-    else:
-        day = date_obj.day
-    if date_obj.month == 10:
-        month = 1
-    elif date_obj.month == 11:
-        month = 2
-    elif date_obj.month == 12:
-        month = 3
-    else:
-        month = date_obj.month + 3
-    if date_obj.month in [10, 11, 12]:
-        year = date_obj.year + 1
-    else:
-        year = date_obj.year
-    return date(year, month, day)
+    return _add_months(date_obj, 3)
 
 
 def increment_year(date_obj):
-    return date(date_obj.year+1, date_obj.month, date_obj.day)
+    return _add_months(date_obj, 12)
 
 
 def fraction_to_numerator_denominator(f, denominator):
