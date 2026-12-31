@@ -1868,12 +1868,13 @@ class SQLiteStorage:
                 account = split['account']
                 amount = split['amount']
                 value_numerator, _ = fraction_to_numerator_denominator(amount, currency_denominator)
+                value_denominator = -1  # Not used anymore, but it's not-null in the DB
                 quantity = amount
                 status = split.get('status', '')
                 if account.id in old_split_account_ids:
-                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (value_numerator, currency_denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
+                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (value_numerator, value_denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
                 else:
-                    cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, value_numerator, currency_denominator, quantity.numerator, quantity.denominator, status, payee))
+                    cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, value_numerator, value_denominator, quantity.numerator, quantity.denominator, status, payee))
 
     def get_scheduled_transaction(self, id_):
         # Only one currency supported for now - this will need to be dynamic if I support multiple currencies
