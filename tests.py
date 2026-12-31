@@ -55,6 +55,10 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(new_date, date(2019, 1, 1))
         new_date = bb.increment_month(date(2018, 1, 31))
         self.assertEqual(new_date, date(2018, 2, 28))
+        new_date = bb.increment_month(date(2024, 1, 29))
+        self.assertEqual(new_date, date(2024, 2, 29))
+        new_date = bb.increment_month(date(2024, 1, 31))
+        self.assertEqual(new_date, date(2024, 2, 29))
         new_date = bb.increment_month(date(2018, 3, 31))
         self.assertEqual(new_date, date(2018, 4, 30))
 
@@ -87,6 +91,14 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(new_date, date(2019, 3, 31))
         new_date = bb.increment_quarter(date(2018, 11, 30))
         self.assertEqual(new_date, date(2019, 2, 28))
+        new_date = bb.increment_quarter(date(2023, 11, 30))
+        self.assertEqual(new_date, date(2024, 2, 29))
+
+    def test_increment_year(self):
+        new_date = bb.increment_year(date(2024, 2, 29))
+        self.assertEqual(new_date, date(2025, 2, 28))
+        new_date = bb.increment_year(date(2023, 2, 28))
+        self.assertEqual(new_date, date(2024, 2, 28))
 
     def test_fraction_to_numerator_denominator(self):
         tests = {
