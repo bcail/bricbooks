@@ -1860,6 +1860,7 @@ class SQLiteStorage:
             split_account_ids_to_delete = set(old_split_account_ids) - set(new_split_account_ids)
             for account_id in split_account_ids_to_delete:
                 cur.execute('DELETE FROM scheduled_transaction_splits WHERE scheduled_transaction_id = ? AND account_id = ?', (scheduled_txn.id, account_id))
+
             for split in scheduled_txn.splits:
                 if 'payee' in split:
                     payee = split['payee'].id
@@ -1870,11 +1871,13 @@ class SQLiteStorage:
                 value_numerator, _ = fraction_to_numerator_denominator(amount, currency_denominator)
                 value_denominator = -1  # Not used anymore, but it's not-null in the DB
                 quantity = amount
+                quantity_denominator = self._get_account_quantity_denominator(account.id)
+                quantity_numerator, _ = fraction_to_numerator_denominator(quantity, quantity_denominator)
                 status = split.get('status', '')
                 if account.id in old_split_account_ids:
-                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (value_numerator, value_denominator, quantity.numerator, quantity.denominator, status, payee, scheduled_txn.id, account.id))
+                    cur.execute('UPDATE scheduled_transaction_splits SET value_numerator = ?, value_denominator = ?, quantity_numerator = ?, quantity_denominator = ?, reconciled_state = ?, payee_id = ? WHERE scheduled_transaction_id = ? AND account_id = ?', (value_numerator, value_denominator, quantity_numerator, quantity_denominator, status, payee, scheduled_txn.id, account.id))
                 else:
-                    cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, value_numerator, value_denominator, quantity.numerator, quantity.denominator, status, payee))
+                    cur.execute('INSERT INTO scheduled_transaction_splits(scheduled_transaction_id, account_id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, reconciled_state, payee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (scheduled_txn.id, account.id, value_numerator, value_denominator, quantity_numerator, quantity_denominator, status, payee))
 
     def get_scheduled_transaction(self, id_):
         # Only one currency supported for now - this will need to be dynamic if I support multiple currencies
